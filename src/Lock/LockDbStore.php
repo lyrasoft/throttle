@@ -46,9 +46,10 @@ class LockDbStore implements PersistingStoreInterface
     public function __construct(
         #[\SensitiveParameter]
         protected DatabaseAdapter $db,
-        protected float $gcProbability = 0.01,
+        protected float $gcProbability = 0.001,
         protected int $initialTtl = 300,
-        protected LockTableDefine $tableDefine = new LockTableDefine()
+        protected LockTableDefine $tableDefine = new LockTableDefine(),
+        protected int $pruneOffset = 60,
     ) {
         if ($gcProbability < 0 || $gcProbability > 1) {
             throw new InvalidArgumentException(
@@ -190,7 +191,7 @@ class LockDbStore implements PersistingStoreInterface
 
     private function getCurrentTimestampStatement(): string
     {
-        return match ($this->db->getPlatform()->getName()) {
+        $timestamp = match ($this->db->getPlatform()->getName()) {
             AbstractPlatform::MYSQL => 'UNIX_TIMESTAMP(NOW(6))',
             AbstractPlatform::SQLITE => "(julianday('now') - 2440587.5) * 86400.0",
             AbstractPlatform::POSTGRESQL => 'CAST(EXTRACT(epoch FROM NOW()) AS DOUBLE PRECISION)',
@@ -198,5 +199,13 @@ class LockDbStore implements PersistingStoreInterface
             AbstractPlatform::SQLSERVER => "CAST(DATEDIFF_BIG(ms, '1970-01-01', SYSUTCDATETIME()) AS FLOAT) / 1000.0",
             default => (new \DateTimeImmutable())->format('U.u'),
         };
+
+        $pruneOffset = abs($this->pruneOffset);
+
+        if ($pruneOffset !== 0) {
+            return "($timestamp - {$pruneOffset})";
+        }
+
+        return $timestamp;
     }
 }
