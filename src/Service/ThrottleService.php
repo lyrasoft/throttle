@@ -133,8 +133,8 @@ class ThrottleService
             $policy,
             $limit,
             $interval,
-            $storage,
-            $lockFactory
+            $lockFactory,
+            $storage
         )->create($key);
     }
 
